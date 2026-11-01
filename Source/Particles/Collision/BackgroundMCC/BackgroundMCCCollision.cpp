@@ -38,9 +38,14 @@ BackgroundMCCCollision::BackgroundMCCCollision (std::string const& collision_nam
     std::string ionization_kinematics = "equal_energy";
         pp_collision_name.query("ionization_kinematics", ionization_kinematics);
         WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-            ionization_kinematics == "equal_energy" || ionization_kinematics == "rudd",
-            collision_name + ".ionization_kinematics must be either equal_energy or rudd");
-        m_use_rudd_ionization_kinematics = (ionization_kinematics == "rudd");
+            ionization_kinematics == "equal_energy" || ionization_kinematics == "rudd"
+            || ionization_kinematics == "binary_encounter",
+            collision_name + ".ionization_kinematics must be equal_energy, rudd or binary_encounter");
+        if (ionization_kinematics == "rudd") {
+            m_ionization_kinematics = IonizationKinematics::Rudd;
+        } else if (ionization_kinematics == "binary_encounter") {
+            m_ionization_kinematics = IonizationKinematics::BinaryEncounter;
+        }
 
     amrex::ParticleReal background_density = 0;
     if (utils::parser::queryWithParser(pp_collision_name, "background_density", background_density)) {
@@ -236,6 +241,22 @@ BackgroundMCCCollision::doCollisions (amrex::Real cur_time, amrex::Real dt, Mult
 
     if (!init_flag) {
         m_mass1 = species1.getMass(); //secondary
+
+        // rudd is an electron-impact model and binary_encounter a heavy-particle one
+        if (ionization_flag && m_ionization_kinematics != IonizationKinematics::EqualEnergy) {
+            const bool heavy = m_mass1 > 100.0_prt*PhysConst::m_e;
+            WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+                heavy || m_ionization_kinematics == IonizationKinematics::Rudd,
+                "ionization_kinematics = binary_encounter needs an incident species heavier than"
+                " 100 electron masses");
+            if (heavy && m_ionization_kinematics == IonizationKinematics::Rudd) {
+                ablastr::warn_manager::WMRecordWarning("BackgroundMCC Collisions",
+                    "ionization_kinematics = rudd with an ion as the incident species: the Rudd model"
+                    " is an electron-impact model and treats the freed electron as having the ion's"
+                    " mass (ion deflected, electron born nearly at rest); use binary_encounter",
+                    ablastr::warn_manager::WarnPriority::high);
+            }
+        }
 
         // calculate maximum collision frequency without ionization
         m_nu_max = get_nu_max(m_scattering_processes);
@@ -492,7 +513,7 @@ void BackgroundMCCCollision::doBackgroundIonization
         auto Transform = ImpactIonizationTransformFunc(
                                                         m_ionization_processes[0].getEnergyPenalty(),
                                                         m_mass1, sqrt_kb_m, m_background_temperature_func, t,
-                                                        m_use_rudd_ionization_kinematics // Revised for Rudd kinematics
+                                                        m_ionization_kinematics
                                                         );
 
         const auto num_added = filterCopyTransformParticles<1>(elec_species, ion_species,
