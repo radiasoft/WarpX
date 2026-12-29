@@ -17,6 +17,7 @@ from scipy.constants import epsilon_0
 from scipy.special import j0, jn_zeros
 
 from pywarpx import callbacks, picmi
+from pywarpx.LoadThirdParty import load_cupy
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--geometry", choices=("rz", "3d"), default="rz")
@@ -52,6 +53,7 @@ sim = picmi.Simulation(solver=solver, time_step_size=1e-12, max_steps=1, verbose
 sim.add_species(picmi.Species(particle_type="electron", name="electrons"), layout=None)
 sim.initialize_inputs()
 sim.initialize_warpx()
+xp, _ = load_cupy()  # CuPy if the fields are in GPU memory, else NumPy
 
 q = np.pi / (2 * H)
 width = (0.012 if rz else 0.02, 0.0018)  # of the dielectric, across and along z
@@ -103,10 +105,12 @@ def prescribe():
         for mfi in multifab:
             box = mfi.validbox()
             values = function(*positions(box, nodal))
-            array = multifab.array(mfi).to_numpy(copy=False)
+            array = multifab.array(mfi).to_xp(copy=False)
             ng = multifab.n_grow_vect
             inner = tuple(slice(ng[d], ng[d] + values.shape[d]) for d in range(values.ndim))
-            array[inner] = values.reshape(array[inner].shape)
+            array[inner] = xp.asarray(values.reshape(array[inner].shape))
+    if xp is not np:
+        xp.cuda.get_current_stream().synchronize()  # before the solver reads the fields
 
 
 callbacks.installcallback("afterdeposition", prescribe)
@@ -116,7 +120,7 @@ error = 0.0
 phi = field("phi_fp")
 for mfi in phi:
     reference = exact(*positions(mfi.validbox(), True))
-    array = phi.array(mfi).to_numpy(copy=False)
+    array = phi.array(mfi).to_numpy(copy=True)
     ng = phi.n_grow_vect
     inner = tuple(slice(ng[d], ng[d] + reference.shape[d]) for d in range(reference.ndim))
     error = max(error, np.abs(array[inner].reshape(reference.shape) - reference).max() / 100)
