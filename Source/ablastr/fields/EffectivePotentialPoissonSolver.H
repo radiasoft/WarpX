@@ -335,6 +335,17 @@ computeEffectivePotentialPhi (
         amrex::MLMG mlmg(*linop); // actual solver defined here
         mlmg.setVerbose(verbosity);
         mlmg.setMaxIter(max_iters);
+        if (along_z_only) {
+            // The strong coupling along z makes point smoothing slow to converge: smooth more in each cycle.
+            // AMReX does two sweeps per smoother call on CPUs and one on GPUs.
+#ifdef AMREX_USE_GPU
+            constexpr int num_smooth = 8;
+#else
+            constexpr int num_smooth = 4;
+#endif
+            mlmg.setPreSmooth(num_smooth);
+            mlmg.setPostSmooth(num_smooth);
+        }
         mlmg.setConvergenceNormType(amrex::MLMGNormType::greater);
         mlmg.setNoGpuSync(true);
 
