@@ -8,6 +8,7 @@
 #define WARPX_PARTICLES_COLLISION_IMPACT_IONIZATION_H_
 
 #include "Particles/Collision/ScatteringProcess.H"
+#include "HeavyIonImpactIonization.H"
 #include "RuddImpactIonization.H"
 
 #include "Particles/Algorithms/KineticEnergy.H"
@@ -122,6 +123,13 @@ private:
 };
 
 
+/** Final-state model of impact ionization, `<collision>.ionization_kinematics`. */
+enum struct IonizationKinematics : int {
+    EqualEnergy,     //!< "equal_energy": electron energy uniform in [0, T/300], incident keeps its direction
+    Rudd,            //!< "rudd": relativistic Rudd electron-impact model (incident electrons)
+    BinaryEncounter  //!< "binary_encounter": heavy incident particle on a bound electron (incident ions)
+};
+
 /**
  * \brief Transform functor for impact ionization
  */
@@ -149,15 +157,16 @@ public:
     * @param[in] T_a_func ParserExecutor<4> function to get the background
                  temperature in Kelvin as a function of space and time
     * @param[in] t the current simulation time
+    * @param[in] kinematics final-state model
     */
 
     ImpactIonizationTransformFunc(
         amrex::ParticleReal energy_cost, double mass1, amrex::ParticleReal sqrt_kb_m,
         amrex::ParserExecutor<4> const& T_a_func, amrex::Real t,
-        bool use_rudd_kinematics // Add this parameter
+        IonizationKinematics kinematics
     ) :  m_energy_cost(energy_cost), m_mass1(mass1),
          m_sqrt_kb_m(sqrt_kb_m), m_T_a_func(T_a_func), m_t(t),
-         m_use_rudd_kinematics(use_rudd_kinematics) { } // Revised for Rudd kinematics
+         m_kinematics(kinematics) { }
 
     /**
     * \brief Functor call. It determines the properties of the generated pair
@@ -212,7 +221,33 @@ public:
         constexpr auto eV = PhysConst::q_e;
         E_coll = Algorithms::KineticEnergy<double>(ux, uy, uz, m_mass1)/eV;
 
-        if (m_use_rudd_kinematics) {
+        if (m_kinematics == IonizationKinematics::BinaryEncounter) {
+            const auto impact_energy_ev = static_cast<amrex::ParticleReal>(E_coll);
+            const auto mc2_ev = static_cast<amrex::ParticleReal>(m_mass1*PhysConst::c2/eV);
+            const auto electron_rest_energy_ev = static_cast<amrex::ParticleReal>(
+                PhysConst::m_e*PhysConst::c2/eV);
+            const auto q_max = HeavyIonImpactIonization::maxTransfer(
+                impact_energy_ev, mc2_ev, electron_rest_energy_ev);
+            const auto q = amrex::min(HeavyIonImpactIonization::sampleTransfer(
+                m_energy_cost, q_max, engine), impact_energy_ev);
+            const auto secondary_energy_ev = q - amrex::min(m_energy_cost, q);
+            const auto theta_secondary = HeavyIonImpactIonization::electronPolarAngle(q, q_max);
+            const auto phi_secondary = 2.0_prt*MathConst::pi*amrex::Random(engine);
+
+            // the electron's direction is set from the incident one before the incident slows
+            RuddImpactIonization::setMomentum(
+                ux, uy, uz, secondary_energy_ev, electron_rest_energy_ev,
+                theta_secondary, phi_secondary, e_ux, e_uy, e_uz);
+            // the incident particle loses q and keeps its direction
+            const ParticleReal u_in = sqrt(ux*ux + uy*uy + uz*uz);
+            const ParticleReal gamma_minus_one = (impact_energy_ev - q)/mc2_ev;
+            const ParticleReal u_out = PhysConst::c*sqrt(
+                gamma_minus_one*(gamma_minus_one + 2.0_prt));
+            const ParticleReal scale = (u_in > 0.0_prt) ? u_out/u_in : 0.0_prt;
+            ux *= scale;
+            uy *= scale;
+            uz *= scale;
+        } else if (m_kinematics == IonizationKinematics::Rudd) {
             const auto impact_energy_ev = static_cast<amrex::ParticleReal>(E_coll);
             const auto electron_rest_energy_ev = static_cast<amrex::ParticleReal>(
                 m_mass1*PhysConst::c2/eV);
@@ -301,7 +336,7 @@ private:
     amrex::ParticleReal m_sqrt_kb_m;
     amrex::ParserExecutor<4> m_T_a_func;
     amrex::Real m_t;
-    bool m_use_rudd_kinematics; // Support for Rudd kinematics
+    IonizationKinematics m_kinematics;
 };
 
 #endif // WARPX_PARTICLES_COLLISION_IMPACT_IONIZATION_H_

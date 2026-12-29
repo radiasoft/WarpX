@@ -54,6 +54,7 @@ public:
      *  \f[
      *      \boldsymbol{\nabla}\cdot(\sigma\boldsymbol{\nabla}) \phi = -\frac{\rho}{\epsilon_0}
      *  \f]
+     * or, with warpx.effective_potential_along_z, the same with sigma on the z derivative only.
      * \param[in] rho The total charge density
      * \param[out] phi The potential to be computed by this function
      * \param[out] efield The electric field corresponding to the calculated phi (only used with embedded boundaries)
@@ -73,6 +74,9 @@ public:
     ) const;
 
     bool m_overwrite_sigma;
+
+    //! If true, sigma multiplies only the z derivative of phi (warpx.effective_potential_along_z)
+    bool m_along_z_only = false;
 };
 
 #endif // WARPX_EFFECTIVEPOTENTIALES_H_

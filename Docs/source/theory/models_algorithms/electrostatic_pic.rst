@@ -60,6 +60,17 @@ In short, the code solves:
 
     \boldsymbol{\nabla}\cdot\left(1+\frac{C_{EP}}{4}\sum_{s \in \text{species}}(\omega_{ps}\Delta t)^2 \right)\boldsymbol{\nabla} \phi = - \rho/\epsilon_0 \qquad \boldsymbol{E} = - \boldsymbol{\nabla}\phi
 
+The added dielectric term is isotropic, so it also weakens the field across a strong magnetic field, where the electrons cannot
+respond. For a magnetic field along :math:`z`, ``warpx.effective_potential_along_z = 1`` (default 0) applies it to the :math:`z`
+derivative only:
+
+.. math::
+
+    \nabla_\perp^2 \phi + \partial_z \left[\left(1+\frac{C_{EP}}{4}\sum_{s \in \text{species}}(\omega_{ps}\Delta t)^2 \right)\partial_z \phi\right] = - \rho/\epsilon_0
+
+The scheme is then implicit for motion along :math:`z` only: motion across :math:`z` must be magnetized or resolved by the time step.
+This option is available in 2D, RZ and 3D geometry, without embedded boundaries.
+
 Relativistic
 ------------
 

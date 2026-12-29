@@ -32,6 +32,20 @@ void EffectivePotentialES::InitData() {
         rho->DistributionMap(), 1, IntVect(AMREX_D_DECL(0,0,0)), 1.0_rt
     );
     m_overwrite_sigma = true;
+
+    // Whether the dressing acts on the z derivative only (magnetized electrons respond along B)
+    const ParmParse pp_warpx("warpx");
+    pp_warpx.query("effective_potential_along_z", m_along_z_only);
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        !(m_along_z_only && EB::enabled()),
+        "warpx.effective_potential_along_z is not available with embedded boundaries"
+    );
+#if (AMREX_SPACEDIM == 1)
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        !m_along_z_only,
+        "warpx.effective_potential_along_z needs a 2D, RZ or 3D geometry"
+    );
+#endif
 }
 
 void EffectivePotentialES::ComputeSpaceChargeField (
@@ -300,6 +314,7 @@ void EffectivePotentialES::computePhi (
         post_phi_calculation,
         *m_poisson_boundary_handler,
         warpx.gett_new(0),
-        eb_farray_box_factory
+        eb_farray_box_factory,
+        m_along_z_only
     );
 }

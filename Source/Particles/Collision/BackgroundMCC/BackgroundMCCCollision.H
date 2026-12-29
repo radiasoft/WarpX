@@ -8,6 +8,7 @@
 #define WARPX_PARTICLES_COLLISION_BACKGROUNDMCCCOLLISION_H_
 
 #include "Particles/MultiParticleContainer.H"
+#include "Particles/Collision/BackgroundMCC/ImpactIonization.H"
 #include "Particles/Collision/CollisionBase.H"
 #include "Particles/Collision/ScatteringProcess.H"
 
@@ -78,7 +79,7 @@ private:
 
     bool init_flag = false;
     bool ionization_flag = false;
-    bool m_use_rudd_ionization_kinematics = false;
+    IonizationKinematics m_ionization_kinematics = IonizationKinematics::EqualEnergy;
 
     amrex::ParticleReal m_mass1;
 

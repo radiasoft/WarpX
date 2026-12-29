@@ -62,6 +62,72 @@
 
 namespace ablastr::fields {
 
+/** Coefficients of div(sigma grad phi) for an effective potential that acts along z only
+ *
+ * Returns a cell-centered MultiFab with one component per direction: 1 for the directions across z and `sigma` for z.
+ * In RZ, amrex::MLNodeLaplacian solves the equation multiplied by r, so all components carry the radius of the cell center.
+ *
+ * \param[in] sigma cell-centered dielectric (1 + chi), one component
+ * \param[in] geom geometry of the level
+ */
+inline amrex::MultiFab
+makeSigmaAlongZ (amrex::MultiFab const & sigma, [[maybe_unused]] amrex::Geometry const & geom)
+{
+    amrex::MultiFab directional_sigma(sigma.boxArray(), sigma.DistributionMap(), AMREX_SPACEDIM, 0);
+    constexpr int iz = AMREX_SPACEDIM - 1;
+#ifdef WARPX_DIM_RZ
+    ABLASTR_ALWAYS_ASSERT_WITH_MESSAGE( geom.ProbLo(0) == 0.,
+        "The effective potential along z only needs a radial domain that starts at r = 0");
+    amrex::Real const dr = geom.CellSize(0);
+#endif
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for ( amrex::MFIter mfi(directional_sigma, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi ) {
+        amrex::Array4<amrex::Real> const & out = directional_sigma.array(mfi);
+        amrex::Array4<amrex::Real const> const & sigma_arr = sigma.const_array(mfi);
+        amrex::ParallelFor(mfi.tilebox(), AMREX_SPACEDIM,
+            [=] AMREX_GPU_DEVICE (int i, int j, int k, int n) noexcept {
+                using namespace amrex::literals;
+                amrex::Real value = (n == iz) ? sigma_arr(i, j, k) : 1._rt;
+#ifdef WARPX_DIM_RZ
+                value *= (static_cast<amrex::Real>(i) + 0.5_rt)*dr;
+#endif
+                out(i, j, k, n) = value;
+            });
+    }
+    return directional_sigma;
+}
+
+/** Right-hand side of the RZ equation multiplied by r, as amrex::MLNodeLaplacian expects it
+ *
+ * The weight of node i is the integral of r times its linear shape function, over dr: r_i, and dr/3 on the axis
+ * (where the operator counts the mirrored half as well).
+ *
+ * \param[out] out nodal right-hand side times r
+ * \param[in] in nodal right-hand side
+ * \param[in] geom geometry of the level
+ */
+inline void
+multiplyByNodalRadius (amrex::MultiFab & out, amrex::MultiFab const & in, amrex::Geometry const & geom)
+{
+    amrex::Real const dr = geom.CellSize(0);
+#ifdef AMREX_USE_OMP
+#pragma omp parallel if (amrex::Gpu::notInLaunchRegion())
+#endif
+    for ( amrex::MFIter mfi(out, amrex::TilingIfNotGPU()); mfi.isValid(); ++mfi ) {
+        amrex::Array4<amrex::Real> const & out_arr = out.array(mfi);
+        amrex::Array4<amrex::Real const> const & in_arr = in.const_array(mfi);
+        amrex::ParallelFor(mfi.tilebox(),
+            [=] AMREX_GPU_DEVICE (int i, int j, int k) noexcept {
+                using namespace amrex::literals;
+                amrex::Real const radius = (i == 0) ? dr/3._rt : static_cast<amrex::Real>(i)*dr;
+                out_arr(i, j, k) = radius*in_arr(i, j, k);
+            });
+    }
+}
+
+
 /** Compute the potential `phi` by solving the Poisson equation with a modifed dielectric function
  *
  * Uses `rho` as a source. This uses the AMReX solver.
@@ -93,6 +159,7 @@ namespace ablastr::fields {
  * \param[in] boundary_handler a handler for boundary conditions, for example @see ElectrostaticSolver::PoissonBoundaryHandler
  * \param[in] current_time the current time; required for embedded boundaries (default: none)
  * \param[in] eb_farray_box_factory a factory for field data, @see amrex::EBFArrayBoxFactory; required for embedded boundaries (default: none)
+ * \param[in] along_z_only if true, sigma multiplies only the z derivative (the other directions keep the vacuum operator); not available with embedded boundaries (default: false)
  */
 template<
     typename T_PostPhiCalculationFunctor = std::nullopt_t,
@@ -119,7 +186,8 @@ computeEffectivePotentialPhi (
     [[maybe_unused]] T_PostPhiCalculationFunctor post_phi_calculation = std::nullopt,
     [[maybe_unused]] T_BoundaryHandler const& boundary_handler = std::nullopt,
     [[maybe_unused]] std::optional<amrex::Real const> current_time = std::nullopt, // only used for EB
-    [[maybe_unused]] const std::optional<amrex::Vector<T_FArrayBoxFactory const *> >& eb_farray_box_factory = std::nullopt // only used for EB
+    [[maybe_unused]] const std::optional<amrex::Vector<T_FArrayBoxFactory const *> >& eb_farray_box_factory = std::nullopt, // only used for EB
+    bool along_z_only = false
 ) {
     using namespace amrex::literals;
 
@@ -148,6 +216,13 @@ computeEffectivePotentialPhi (
         constexpr bool is_rz = false;
 #endif
 
+    ABLASTR_ALWAYS_ASSERT_WITH_MESSAGE( !(along_z_only && eb_enabled),
+        "The effective potential along z only is not available with embedded boundaries");
+#if (AMREX_SPACEDIM == 1)
+    ABLASTR_ALWAYS_ASSERT_WITH_MESSAGE( !along_z_only,
+        "The effective potential along z only needs a 2D, RZ or 3D geometry");
+#endif
+
     auto const finest_level = static_cast<int>(rho.size() - 1);
 
     const amrex::LPInfo info;
@@ -157,6 +232,10 @@ computeEffectivePotentialPhi (
         // Use the Multigrid (MLMG) solver but first scale rho appropriately
         using namespace ablastr::constant::SI;
         rho[lev]->mult(-1._rt/epsilon_0);
+
+        // Right-hand side given to the solver: rho itself, unless it needs a radial weight
+        amrex::MultiFab * rhs = rho[lev];
+        amrex::MultiFab weighted_rhs;
 
         std::unique_ptr<amrex::MLNodeLinOp> linop;
         // In the presence of EB or RZ the EB enabled linear solver is used
@@ -186,6 +265,32 @@ computeEffectivePotentialPhi (
             linop_nodelap->setSigma(lev, sigma);
             linop = std::move(linop_nodelap);
 #endif
+        }
+        else if (along_z_only)
+        {
+            // Only MLNodeLaplacian takes a different variable coefficient in each direction
+            auto linop_nodelap = std::make_unique<amrex::MLNodeLaplacian>();
+            linop_nodelap->define(
+                amrex::Vector<amrex::Geometry>{geom[lev]},
+                amrex::Vector<amrex::BoxArray>{grids[lev]},
+                amrex::Vector<amrex::DistributionMapping>{dmap[lev]},
+                info
+            );
+#if (AMREX_SPACEDIM == 2)
+            // WarpX's RZ geometry is Cartesian for AMReX: ask for the cylindrical terms explicitly
+            linop_nodelap->setRZCorrection(is_rz);
+#endif
+            // The RAP strategy, AMReX's default in builds with embedded boundaries, would use the
+            // first component of sigma for all directions
+            linop_nodelap->setCoarseningStrategy(amrex::MLNodeLinOp::CoarseningStrategy::Sigma);
+            amrex::MultiFab const directional_sigma = makeSigmaAlongZ(sigma, geom[lev]);
+            linop_nodelap->setSigma(lev, directional_sigma);
+            linop = std::move(linop_nodelap);
+            if (is_rz) {
+                weighted_rhs.define(rho[lev]->boxArray(), rho[lev]->DistributionMap(), 1, 0);
+                multiplyByNodalRadius(weighted_rhs, *rho[lev], geom[lev]);
+                rhs = &weighted_rhs;
+            }
         }
         else if (is_rz)
         {
@@ -230,6 +335,17 @@ computeEffectivePotentialPhi (
         amrex::MLMG mlmg(*linop); // actual solver defined here
         mlmg.setVerbose(verbosity);
         mlmg.setMaxIter(max_iters);
+        if (along_z_only) {
+            // The strong coupling along z makes point smoothing slow to converge: smooth more in each cycle.
+            // AMReX does two sweeps per smoother call on CPUs and one on GPUs.
+#ifdef AMREX_USE_GPU
+            constexpr int num_smooth = 8;
+#else
+            constexpr int num_smooth = 4;
+#endif
+            mlmg.setPreSmooth(num_smooth);
+            mlmg.setPostSmooth(num_smooth);
+        }
         mlmg.setConvergenceNormType(amrex::MLMGNormType::greater);
         mlmg.setNoGpuSync(true);
 
@@ -241,7 +357,7 @@ computeEffectivePotentialPhi (
         }
 
         // Solve Poisson equation at lev
-        mlmg.solve( {phi[lev]}, {rho[lev]},
+        mlmg.solve( {phi[lev]}, {rhs},
                     relative_tolerance, absolute_tolerance );
 
         // needed for solving the levels by levels:
