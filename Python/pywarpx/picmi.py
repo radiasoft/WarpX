@@ -106,6 +106,10 @@ class Species(picmistandard.PICMI_Species):
     warpx_do_not_gather: bool, default=False
         Whether or not to gather the fields from grids for this species
 
+    warpx_particle_pusher: {'boris', 'vay', 'higuera', 'blended'}, optional
+        Particle pusher of this species. By default, that of the simulation
+        (warpx_particle_pusher_algo), which has to be 'blended' if this is.
+
     warpx_radial_numpercell_power: float, default=0.
         With cylindrical geometry, specifies the radial power of the number of particles per cell
 
@@ -277,6 +281,7 @@ class Species(picmistandard.PICMI_Species):
         self.do_not_deposit = kw.pop("warpx_do_not_deposit", None)
         self.do_not_push = kw.pop("warpx_do_not_push", None)
         self.do_not_gather = kw.pop("warpx_do_not_gather", None)
+        self.particle_pusher = kw.pop("warpx_particle_pusher", None)
         self.radial_numpercell_power = kw.pop("warpx_radial_numpercell_power", None)
         self.random_theta = kw.pop("warpx_random_theta", None)
 
@@ -384,6 +389,7 @@ class Species(picmistandard.PICMI_Species):
             do_not_deposit=self.do_not_deposit,
             do_not_push=self.do_not_push,
             do_not_gather=self.do_not_gather,
+            particle_pusher=self.particle_pusher,
             radial_numpercell_power=self.radial_numpercell_power,
             random_theta=self.random_theta,
             do_resampling=self.do_resampling,

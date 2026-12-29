@@ -13,7 +13,8 @@
 
 using namespace amrex::literals;
 
-GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset) noexcept
+GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset,
+                                        bool a_get_gradB_kappa) noexcept
 {
     auto& warpx = WarpX::GetInstance();
     auto& mypc = warpx.GetPartContainer();
@@ -44,8 +45,9 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
         mypc.m_B_ext_particle_s == "parse_b_ext_particle_function" ||
         mypc.m_E_ext_particle_s == "repeated_plasma_lens" ||
         mypc.m_B_ext_particle_s == "repeated_plasma_lens" ||
-        mypc.m_gradB_ext_particle_s == "parse_gradb_ext_particle_function" ||
-        mypc.m_kappa_ext_particle_s == "parse_kappa_ext_particle_function")
+        (a_get_gradB_kappa &&
+         (mypc.m_gradB_ext_particle_s == "parse_gradb_ext_particle_function" ||
+          mypc.m_kappa_ext_particle_s == "parse_kappa_ext_particle_function")))
     {
         m_time = warpx.gett_new(a_pti.GetLevel());
         m_get_position = GetParticlePosition<PIdx>(a_pti, a_offset);
@@ -68,7 +70,7 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
     }
 
     //new parsers for blended pusher - gradB
-    if (mypc.m_gradB_ext_particle_s == "parse_gradb_ext_particle_function")
+    if (a_get_gradB_kappa && mypc.m_gradB_ext_particle_s == "parse_gradb_ext_particle_function")
     {
         m_gradBtype = ExternalGradBInitType::Parser;
         m_gradBxfield_partparser = mypc.m_gradBx_particle_parser->compile<4>();
@@ -77,7 +79,7 @@ GetExternalEBField::GetExternalEBField (const WarpXParIter& a_pti, long a_offset
     }
 
     //new parsers for blended pusher - kappa
-    if (mypc.m_kappa_ext_particle_s == "parse_kappa_ext_particle_function")
+    if (a_get_gradB_kappa && mypc.m_kappa_ext_particle_s == "parse_kappa_ext_particle_function")
     {
         m_kappatype = ExternalKappaInitType::Parser;
         m_kappaxfield_partparser = mypc.m_kappax_particle_parser->compile<4>();

@@ -27,7 +27,10 @@ struct GetExternalEBField
 
     GetExternalEBField () = default;
 
-    explicit GetExternalEBField (const WarpXParIter& a_pti, long a_offset = 0) noexcept;
+    /** \param a_get_gradB_kappa whether to evaluate the user's grad|B| and curvature. Only the
+     *         blended pusher uses them, and they are zero otherwise. */
+    explicit GetExternalEBField (const WarpXParIter& a_pti, long a_offset = 0,
+                                 bool a_get_gradB_kappa = false) noexcept;
 
     ExternalFieldInitType m_Etype;
     ExternalFieldInitType m_Btype;

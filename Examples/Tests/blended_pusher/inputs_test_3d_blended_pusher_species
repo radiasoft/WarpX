@@ -1,0 +1,63 @@
+# Maximum number of time steps
+max_step = 2000
+
+# Grid (no self-consistent fields: the grid only bounds the domain)
+amr.n_cell = 8 8 8
+amr.max_level = 0
+geometry.dims = 3
+geometry.prob_lo = -1.0 -1.0 -1.0
+geometry.prob_hi =  1.0  1.0  1.0
+boundary.field_lo = periodic periodic periodic
+boundary.field_hi = periodic periodic periodic
+
+# Algorithms
+algo.maxwell_solver = none
+algo.particle_pusher = blended
+algo.particle_shape = 1
+
+# Time step: omega_c*dt = 20, with omega_c = e*B0/m_e
+my_constants.B0 = 1.0
+my_constants.E0 = 1.e6
+warpx.const_dt = 20*m_e/(q_e*B0)
+warpx.verbose = 0
+
+# Two electrons gyrating across the field, one of them with the Boris pusher
+particles.species_names = electron electron_boris
+electron.charge = -q_e
+electron.mass = m_e
+electron.injection_style = SingleParticle
+electron.single_particle_pos = 0.0 0.0 0.0
+electron.single_particle_u = 0.0 0.655 0.0
+electron.single_particle_weight = 1.0
+electron.do_not_deposit = 1
+
+electron_boris.charge = -q_e
+electron_boris.mass = m_e
+electron_boris.injection_style = SingleParticle
+electron_boris.single_particle_pos = 0.0 0.0 0.0
+electron_boris.single_particle_u = 0.0 0.655 0.0
+electron_boris.single_particle_weight = 1.0
+electron_boris.do_not_deposit = 1
+electron_boris.particle_pusher = boris
+
+# With collisions present, the momentum is pushed in two halves.
+# A single particle has no collision partner, so its orbit must not change.
+collisions.collision_names = coulomb
+collisions.split_momentum_push = 1
+coulomb.species = electron electron
+coulomb.CoulombLog = 1.0
+
+# Uniform crossed fields
+particles.B_ext_particle_init_style = constant
+particles.B_external_particle = 0.0 0.0 B0
+particles.E_ext_particle_init_style = constant
+particles.E_external_particle = E0 0.0 0.0
+
+# Diagnostics (one particle per species: the minimum is the value)
+warpx.reduced_diags_names = electron electron_boris
+electron.type = ParticleExtrema
+electron.species = electron
+electron.intervals = 1
+electron_boris.type = ParticleExtrema
+electron_boris.species = electron_boris
+electron_boris.intervals = 1

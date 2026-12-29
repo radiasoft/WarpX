@@ -237,6 +237,10 @@ PhysicalParticleContainer::PhysicalParticleContainer (AmrCore* amr_core, int isp
     pp_species_name.query("do_not_gather", do_not_gather);
     pp_species_name.query("do_not_push", do_not_push);
 
+    // The combinations are checked in WarpX::CheckParticlePushers
+    m_pusher_algo = WarpX::particle_pusher_algo;
+    pp_species_name.query_enum_case_insensitive("particle_pusher", m_pusher_algo);
+
     if (m_charge == 0._prt) {
         do_not_deposit = true;
         if (m_mass > 0._prt) {
@@ -273,7 +277,7 @@ PhysicalParticleContainer::PhysicalParticleContainer (AmrCore* amr_core, int isp
     //Only Boris pusher is compatible with radiation reaction
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
         (!do_classical_radiation_reaction) ||
-        WarpX::particle_pusher_algo == ParticlePusherAlgo::Boris,
+        m_pusher_algo == ParticlePusherAlgo::Boris,
         "Radiation reaction can be enabled only if Boris pusher is used");
     //_____________________________
 
@@ -281,7 +285,7 @@ PhysicalParticleContainer::PhysicalParticleContainer (AmrCore* amr_core, int isp
     pp_species_name.query("do_qed_quantum_sync", m_do_qed_quantum_sync);
     if (m_do_qed_quantum_sync) {
         WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-            WarpX::particle_pusher_algo != ParticlePusherAlgo::Blended,
+            m_pusher_algo != ParticlePusherAlgo::Blended,
             "Quantum synchrotron radiation is not implemented with the blended pusher.");
         AddRealComp("opticalDepthQSR");
     }
@@ -359,7 +363,7 @@ PhysicalParticleContainer::PhysicalParticleContainer (AmrCore* amr_core, int isp
     }
 
     // Blended pusher requires mu and alpha components
-    if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+    if (m_pusher_algo == ParticlePusherAlgo::Blended) {
         AddRealComp("mu_gc");
         AddRealComp("alpha_p_gc");
         AddRealComp("alpha_x_gc");
@@ -1247,7 +1251,8 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
 
             const auto getPosition = GetParticlePosition<PIdx>(pti);
 
-            const auto getExternalEB = GetExternalEBField(pti);
+            const auto getExternalEB = GetExternalEBField(
+                pti, 0, /*a_get_gradB_kappa=*/m_pusher_algo == ParticlePusherAlgo::Blended);
 
             const amrex::ParticleReal Ex_external_particle = m_E_external_particle[0];
             const amrex::ParticleReal Ey_external_particle = m_E_external_particle[1];
@@ -1287,7 +1292,7 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
             ParticleReal* AMREX_RESTRICT mu_gc    = nullptr;
             ParticleReal* AMREX_RESTRICT alpha_p_gc = nullptr;
 
-            if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+            if (m_pusher_algo == ParticlePusherAlgo::Blended) {
                 // Get mu and alpha_p
                 mu_gc    = pti.GetAttribs("mu_gc").dataPtr();
                 alpha_p_gc = pti.GetAttribs("alpha_p_gc").dataPtr();
@@ -1302,7 +1307,7 @@ PhysicalParticleContainer::PushP (int lev, Real dt,
             const amrex::ParticleReal q = this->m_charge;
             const amrex::ParticleReal mass = this->m_mass;
 
-            const auto pusher_algo = WarpX::particle_pusher_algo;
+            const auto pusher_algo = m_pusher_algo;
             const auto do_crr = do_classical_radiation_reaction;
 
             const auto t_do_not_gather = do_not_gather;
@@ -1462,7 +1467,8 @@ PhysicalParticleContainer::PushPX (WarpXParIter& pti,
     const auto getPosition = GetParticlePosition<PIdx>(pti, offset);
           auto setPosition = SetParticlePosition<PIdx>(pti, offset);
 
-    const auto getExternalEB = GetExternalEBField(pti, offset);
+    const auto getExternalEB = GetExternalEBField(
+        pti, offset, /*a_get_gradB_kappa=*/m_pusher_algo == ParticlePusherAlgo::Blended);
 
     const amrex::ParticleReal Ex_external_particle = m_E_external_particle[0];
     const amrex::ParticleReal Ey_external_particle = m_E_external_particle[1];
@@ -1505,7 +1511,7 @@ PhysicalParticleContainer::PushPX (WarpXParIter& pti,
     ParticleReal* AMREX_RESTRICT alpha_p_gc = nullptr;
     ParticleReal* AMREX_RESTRICT alpha_x_gc = nullptr;
 
-    if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+    if (m_pusher_algo == ParticlePusherAlgo::Blended) {
         mu_gc    = pti.GetAttribs("mu_gc").dataPtr() + offset;
         alpha_p_gc = pti.GetAttribs("alpha_p_gc").dataPtr() + offset;
         alpha_x_gc = pti.GetAttribs("alpha_x_gc").dataPtr() + offset;
@@ -1542,7 +1548,7 @@ PhysicalParticleContainer::PushPX (WarpXParIter& pti,
     const amrex::ParticleReal q = this->m_charge;
     const amrex::ParticleReal mass = this->m_mass;
 
-    const auto pusher_algo = WarpX::particle_pusher_algo;
+    const auto pusher_algo = m_pusher_algo;
     const auto do_crr = do_classical_radiation_reaction;
 #ifdef WARPX_QED
     const auto do_sync = m_do_qed_quantum_sync;

@@ -364,6 +364,7 @@ WarpX::WarpX ()
 
     mypc = std::make_unique<MultiParticleContainer>(this);
 
+    CheckParticlePushers();
     if (particle_pusher_algo == ParticlePusherAlgo::Blended) { CheckBlendedPusher(); }
 
     // Loop over species (particles and lasers)
@@ -1989,10 +1990,6 @@ WarpX::ReadParameters ()
                     ablastr::warn_manager::WarnPriority::low
                 );
             }
-            if (particle_pusher_algo == ParticlePusherAlgo::HigueraCary) {
-                WARPX_ABORT_WITH_MESSAGE(
-                    "Collisions: collisions.split_momentum_push is not yet implemented with Higuera-Cary momentum pusher.");
-            }
         }
     }
 }
@@ -2001,6 +1998,33 @@ int WarpX::GetPECInsulator_IsESet ( const int  bdry_dir,
                                     const int  bdry_side ) const
 {
     return pec_insulator_boundary->IsESet(bdry_dir,bdry_side);
+}
+
+void
+WarpX::CheckParticlePushers () const
+{
+    for (int i = 0; i < mypc->nSpecies(); ++i) {
+        auto& pc = mypc->GetParticleContainer(i);
+        const ParticlePusherAlgo pusher = pc.getPusherAlgo();
+        const std::string& name = pc.getName();
+
+        // The guard cells, the time-centered electric field and the checks of the options
+        // that the blended pusher needs are set from algo.particle_pusher
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            pusher != ParticlePusherAlgo::Blended ||
+            particle_pusher_algo == ParticlePusherAlgo::Blended,
+            name + ".particle_pusher = blended requires algo.particle_pusher = blended. "
+            "Please choose the other pusher for each of the other species instead.");
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            evolve_scheme == EvolveScheme::Explicit ||
+            pusher == ParticlePusherAlgo::Boris || pusher == ParticlePusherAlgo::HigueraCary,
+            name + ".particle_pusher: only the Boris and Higuera particle pushers are supported "
+            "with the implicit and semi-implicit schemes");
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+            !m_collisions_split_momentum_push || pusher != ParticlePusherAlgo::HigueraCary,
+            "Collisions: collisions.split_momentum_push is not yet implemented with the "
+            "Higuera-Cary momentum pusher (species " + name + ").");
+    }
 }
 
 void

@@ -269,13 +269,15 @@ private:
    * @param[in] np          Number of particles
    * @param[in] charge      Charge of the particles (note: fix for ions)
    * @param[in] mass        Mass of the particles
+   * @param[in] pusher_algo Particle pusher of the species
    */
   void SetConstParticleRecordsEDPIC (
         openPMD::ParticleSpecies& currSpecies,
         std::vector<std::string> const & positionComponents,
         const unsigned long long& np,
         amrex::ParticleReal charge,
-        amrex::ParticleReal mass);
+        amrex::ParticleReal mass,
+        ParticlePusherAlgo pusher_algo);
 
   /** This function sets up the entries for particle properties
    *
@@ -337,6 +339,7 @@ private:
             const amrex::Vector<std::string>&  int_comp_names,
             amrex::ParticleReal charge,
             amrex::ParticleReal mass,
+            ParticlePusherAlgo pusher_algo,
             bool isBTD = false,
             bool isLastBTDFlush = false);
 

@@ -26,6 +26,9 @@ mirror_efield: vacuum mirror with an electrostatic field along and across B.
 uniform: crossed E and B, with the momentum push split in two halves.
          The guiding center drifts at E/B and the gyroradius is u/(omega_c).
 neutral: a particle without charge must move in a straight line.
+species: as uniform, with a second electron that uses the Boris pusher
+         (<species>.particle_pusher). Its gyroradius is larger by the factor
+         sqrt(1 + (omega_c*dt/2)^2), and its E x B drift is the same.
 """
 
 import sys
@@ -130,6 +133,21 @@ def uniform():
     )
 
 
+def species():
+    uniform()
+    t, x, y, z, gamma = load("electron_boris")
+    slope, intercept = np.polyfit(t, y, 1)
+    # omega_c*dt = 20/gamma0
+    rho = U * m_e / (e * B0) * np.sqrt(1 + (10 / gamma0) ** 2)
+    check("electron_boris: E x B drift speed", slope / (-1.0e6 / B0) - 1, 0.02)
+    check("electron_boris: gyroradius along x", np.ptp(x) / 2 / rho - 1, 0.02)
+    check(
+        "electron_boris: gyroradius along y",
+        np.ptp(y - slope * t - intercept) / 2 / rho - 1,
+        0.02,
+    )
+
+
 def columns():
     # Column numbers: see the header of the file (BeamRelevant in 2D)
     data = np.loadtxt("diags/reducedfiles/beam.txt")
@@ -154,6 +172,7 @@ tests = {
     "grid_mirror": grid_mirror,
     "mirror_efield": mirror_efield,
     "neutral": neutral,
+    "species": species,
     "uniform": uniform,
 }
 tests[sys.argv[1]]()

@@ -623,6 +623,13 @@ WarpX::PrintMainPICparameters ()
     else if (particle_pusher_algo == ParticlePusherAlgo::Blended){
       amrex::Print() << "Particle Pusher:      | Blended \n";
     }
+    for (int i = 0; i < mypc->nSpecies(); ++i) {
+        auto& pc = mypc->GetParticleContainer(i);
+        if (pc.getPusherAlgo() != particle_pusher_algo) {
+            amrex::Print() << "                      | - " << pc.getName() << ": "
+                           << amrex::getEnumNameString(pc.getPusherAlgo()) << "\n";
+        }
+    }
     // Print type of charge deposition
     if (charge_deposition_algo == ChargeDepositionAlgo::Standard){
       amrex::Print() << "Charge Deposition:    | standard \n";

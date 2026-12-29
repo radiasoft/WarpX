@@ -345,7 +345,8 @@ RigidInjectedParticleContainer::PushP (int lev, Real dt,
 
             const auto getPosition = GetParticlePosition<PIdx>(pti);
 
-            const auto getExternalEB = GetExternalEBField(pti);
+            const auto getExternalEB = GetExternalEBField(
+                pti, 0, /*a_get_gradB_kappa=*/m_pusher_algo == ParticlePusherAlgo::Blended);
 
             const amrex::ParticleReal Ex_external_particle = m_E_external_particle[0];
             const amrex::ParticleReal Ey_external_particle = m_E_external_particle[1];
@@ -385,7 +386,7 @@ RigidInjectedParticleContainer::PushP (int lev, Real dt,
             // mu and alpha are only allocated for the blended pusher
             ParticleReal* AMREX_RESTRICT mu_gc = nullptr;
             ParticleReal* AMREX_RESTRICT alpha_p_gc = nullptr;
-            if (WarpX::particle_pusher_algo == ParticlePusherAlgo::Blended) {
+            if (m_pusher_algo == ParticlePusherAlgo::Blended) {
                 mu_gc = pti.GetAttribs("mu_gc").dataPtr();
                 alpha_p_gc = pti.GetAttribs("alpha_p_gc").dataPtr();
             }
@@ -407,7 +408,7 @@ RigidInjectedParticleContainer::PushP (int lev, Real dt,
             const amrex::ParticleReal q = this->m_charge;
             const amrex::ParticleReal mass = this->m_mass;
 
-            const auto pusher_algo = WarpX::particle_pusher_algo;
+            const auto pusher_algo = m_pusher_algo;
             const auto do_crr = do_classical_radiation_reaction;
 
             enum exteb_flags : int { no_exteb, has_exteb };

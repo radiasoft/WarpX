@@ -710,7 +710,7 @@ for (const auto & particle_diag : particle_diags) {
         real_flags,
         int_flags,
         real_names, int_names,
-        pc->getCharge(), pc->getMass(),
+        pc->getCharge(), pc->getMass(), pc->getPusherAlgo(),
         isBTD, isLastBTDFlush);
     }
 }
@@ -749,6 +749,7 @@ WarpXOpenPMDPlot::DumpToFile (ParticleContainer* pc,
                     const amrex::Vector<std::string>&  int_comp_names,
                     amrex::ParticleReal const charge,
                     amrex::ParticleReal const mass,
+                    ParticlePusherAlgo const pusher_algo,
                     const bool isBTD,
                     const bool isLastBTDFlush
 )
@@ -809,7 +810,8 @@ WarpXOpenPMDPlot::DumpToFile (ParticleContainer* pc,
     }
 
     if (is_last_flush_to_step) {
-        SetConstParticleRecordsEDPIC(currSpecies, positionComponents, NewParticleVectorSize, charge, mass);
+        SetConstParticleRecordsEDPIC(currSpecies, positionComponents, NewParticleVectorSize, charge, mass,
+                                     pusher_algo);
     }
 
     this->seriesFlush(isBTD);
@@ -1125,7 +1127,8 @@ WarpXOpenPMDPlot::SetConstParticleRecordsEDPIC (
         std::vector<std::string> const & positionComponents,
         const unsigned long long& np,
         amrex::ParticleReal const charge,
-        amrex::ParticleReal const mass)
+        amrex::ParticleReal const mass,
+        ParticlePusherAlgo const pusher_algo)
 {
     auto realType = openPMD::Dataset(openPMD::determineDatatype<amrex::ParticleReal>(), {np});
     const auto *const scalar = openPMD::RecordComponent::SCALAR;
@@ -1214,8 +1217,8 @@ WarpXOpenPMDPlot::SetConstParticleRecordsEDPIC (
 #endif
         };
     }());
-    currSpecies.setAttribute("particlePush", []() {
-        switch (WarpX::particle_pusher_algo) {
+    currSpecies.setAttribute("particlePush", [pusher_algo]() {
+        switch (pusher_algo) {
             case ParticlePusherAlgo::Boris :
                 return "Boris";
             case ParticlePusherAlgo::Vay :

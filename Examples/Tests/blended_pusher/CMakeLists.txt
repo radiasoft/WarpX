@@ -143,6 +143,16 @@ add_warpx_test(
 )
 
 add_warpx_test(
+    test_3d_blended_pusher_species  # name
+    3  # dims
+    1  # nprocs
+    inputs_test_3d_blended_pusher_species  # inputs
+    "analysis.py species"  # analysis
+    OFF  # checksum
+    OFF  # dependency
+)
+
+add_warpx_test(
     test_3d_blended_pusher_uniform  # name
     3  # dims
     1  # nprocs

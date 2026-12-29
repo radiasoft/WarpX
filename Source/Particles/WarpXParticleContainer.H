@@ -17,6 +17,7 @@
 #include "Particles/Algorithms/KineticEnergy.H"
 #include "Particles/ParticleBoundaries.H"
 #include "SpeciesPhysicalProperties.H"
+#include "Utils/WarpXAlgorithmSelection.H"
 
 #ifdef WARPX_QED
 #    include "ElementaryProcess/QEDInternals/BreitWheelerEngineWrapper_fwd.H"
@@ -663,6 +664,9 @@ public:
 
     std::string const & getName() { return species_name; }
 
+    //! Particle pusher of this species: algo.particle_pusher, unless <species>.particle_pusher is given
+    [[nodiscard]] ParticlePusherAlgo getPusherAlgo () const { return m_pusher_algo; }
+
 protected:
     int species_id;
     std::string species_name;
@@ -686,6 +690,9 @@ protected:
 
     bool do_not_push = false;
     int do_not_gather = 0;
+
+    //! Particle pusher of this species (see getPusherAlgo)
+    ParticlePusherAlgo m_pusher_algo = ParticlePusherAlgo::Default;
 
     // Whether to allow particles outside of the simulation domain to be
     // initialized when they enter the domain.

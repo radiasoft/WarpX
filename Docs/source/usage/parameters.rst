@@ -1976,6 +1976,17 @@ Particle initialization
     If ``1`` is given, this species will not be pushed
     by any pusher during the simulation.
 
+.. pp:param:: <species_name>.particle_pusher
+    :type: ``string``
+    :default: :pp:param:`algo.particle_pusher`
+    :optional:
+
+    The particle pusher of this species, with the same options as :pp:param:`algo.particle_pusher`.
+    The main use is to limit the blended pusher to the species that need it: with ``algo.particle_pusher = blended``,
+    set ``<species_name>.particle_pusher = boris`` for the others, for example for ions whose gyration is resolved.
+    They are then pushed at the cost of the Boris pusher.
+    ``blended`` is only possible here if :pp:param:`algo.particle_pusher` is ``blended`` too.
+
 .. pp:param:: <species_name>.addIntegerAttributes
     :type: list of ``string``
 
@@ -3635,7 +3646,7 @@ Particle push, charge and current deposition, field gathering
      - ``vay``: Vay pusher (see :cite:t:`param-Vaypop2008`)
      - ``higuera``: Higuera-Cary pusher (see :cite:t:`param-HigueraPOP2017`)
      - ``blended``: interpolation between the Boris pusher and drift kinetics, for time steps larger than the cyclotron period (see :cite:t:`param-CohenNIMA2007`).
-       It applies to all species, and needs :math:`\nabla|B|` and the field-line curvature of the external field: see :pp:param:`particles.gradB_ext_particle_init_style` and :pp:param:`particles.kappa_ext_particle_init_style`.
+       It applies to all species, except those with another :pp:param:`<species_name>.particle_pusher`, and needs :math:`\nabla|B|` and the field-line curvature of the external field: see :pp:param:`particles.gradB_ext_particle_init_style` and :pp:param:`particles.kappa_ext_particle_init_style`.
        See :ref:`below <running-cpp-parameters-blended-pusher>` for the method and its limits.
 
     If :pp:param:`algo.particle_pusher` is not specified, ``boris`` is the default.
