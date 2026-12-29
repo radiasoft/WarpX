@@ -2617,6 +2617,11 @@ class ElectrostaticSolver(picmistandard.PICMI_ElectrostaticSolver):
         If given, this value will be used as the minimum density during the
         local calculation of sigma.
 
+    warpx_effective_potential_along_z: bool, default=False
+        If True, the effective potential dressing acts on the z derivative only,
+        for electrons bound to a magnetic field along z. 2D, RZ or 3D, without
+        embedded boundaries.
+
     warpx_dt_update_interval: integer, optional (default = -1)
         How frequently the timestep is updated. Adaptive timestepping is disabled when this is <= 0.
 
@@ -2652,6 +2657,9 @@ class ElectrostaticSolver(picmistandard.PICMI_ElectrostaticSolver):
         self.effective_potential_density_floor = kw.pop(
             "warpx_effective_potential_density_floor", None
         )
+        self.effective_potential_along_z = kw.pop(
+            "warpx_effective_potential_along_z", None
+        )
         self.cfl = kw.pop("warpx_cfl", None)
         self.dt_update_interval = kw.pop("warpx_dt_update_interval", None)
         self.max_dt = kw.pop("warpx_max_dt", None)
@@ -2685,6 +2693,9 @@ class ElectrostaticSolver(picmistandard.PICMI_ElectrostaticSolver):
                 )
                 pywarpx.warpx.effective_potential_density_floor = (
                     self.effective_potential_density_floor
+                )
+                pywarpx.warpx.effective_potential_along_z = (
+                    self.effective_potential_along_z
                 )
             else:
                 pywarpx.warpx.do_electrostatic = "labframe"
